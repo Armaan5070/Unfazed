@@ -5,8 +5,10 @@ import './index.css'
 import App from './App.jsx'
 import { AuthProvider } from './context/authContext.jsx'
 import { ToastProvider } from './context/toastContext.jsx'
+import { ClientAuthProvider } from './context/clientAuthContext.jsx'
 
 createRoot(document.getElementById('root')).render(
+  <ClientAuthProvider>
   <AuthProvider>
   <BrowserRouter>
   <StrictMode>
@@ -16,4 +18,5 @@ createRoot(document.getElementById('root')).render(
   </StrictMode>
    </BrowserRouter>
     </AuthProvider>
+   </ClientAuthProvider>
 )

@@ -10,6 +10,7 @@ import clientRoutes from "./src/routes/client.routes.js"
 import TherapistRoutes from "./src/routes/therapist.routes.js"
 import scheduleRoutes from "./src/routes/schedule.routes.js"
 import paymentRoutes from "./src/routes/payment.routes.js"
+import clientAccountRoutes from "./src/routes/clientAccount.routes.js"
 import { authMiddleware } from "./src/middlewares/auth.middleware.js";
 
 const app = express();
@@ -39,6 +40,7 @@ app.use(AuthRoutes);
 app.use('/therapist/',authMiddleware,TherapistRoutes)
 app.use("/therapist/",authMiddleware,scheduleRoutes )
 app.use(paymentRoutes);
+app.use("/client/account", clientAccountRoutes);
 app.use(clientRoutes);
 const PORT= process.env.PORT;
 

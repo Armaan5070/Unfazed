@@ -5,9 +5,18 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
+  const requestUrl = (config.url || "").replace(/^\/+/, "");
+  const isClientAccountRequest = requestUrl.startsWith("client/account");
+  const isClientBookingRequest = requestUrl === "appointments/book";
+  const token = localStorage.getItem(
+    isClientAccountRequest || isClientBookingRequest
+      ? "clientToken"
+      : "token"
+  );
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  } else if (config.headers?.Authorization) {
+    delete config.headers.Authorization;
   }
   return config;
 });

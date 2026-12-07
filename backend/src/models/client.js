@@ -8,6 +8,21 @@ const ClientSchema = new mongoose.Schema(
             required: true
         },
 
+        accountId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "ClientAccount",
+            default: null,
+            index: true
+        },
+        accountLinkConfirmed: {
+            type: Boolean,
+            default: false
+        },
+        accountLinkedAt: {
+            type: Date,
+            default: null
+        },
+
         name: {
             type: String,
             required: true,
@@ -31,6 +46,11 @@ const ClientSchema = new mongoose.Schema(
             type: String,
             enum: ["new", "active", "inactive"],
             default: "new"
+        },
+
+        archivedAt: {
+            type: Date,
+            default: null
         },
 
         tags: {

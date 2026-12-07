@@ -9,6 +9,7 @@ export default function Clients() {
     const [error, setError] = useState("");
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("all");
+    const [updatingClientId, setUpdatingClientId] = useState(null);
     const { showToast } = useToast();
     const navigate = useNavigate();
     useEffect(() => {
@@ -26,16 +27,60 @@ export default function Clients() {
 
             } catch (error) {
                 setError(error?.response?.data?.message);
-                showToast(error?.response?.data?.message || ("something went wrong", "error"))
+                showToast(
+                    error?.response?.data?.message || "Could not load clients.",
+                    "error",
+                    "Clients unavailable"
+                );
             } finally {
                 setLoading(false);
             }
         }
         getClients()
-    }, [search, statusFilter])
+    }, [search, statusFilter, showToast])
+
+    const handleArchiveToggle = async (event, client) => {
+        event.stopPropagation();
+        const archived = !client.archivedAt;
+
+        if (
+            archived &&
+            !window.confirm(
+                "Archive this client? Their clinical notes, appointments, and invoices will be preserved."
+            )
+        ) {
+            return;
+        }
+
+        try {
+            setUpdatingClientId(client._id);
+            const response = await api.patch(
+                `/therapist/clients/${client._id}/archive`,
+                { archived }
+            );
+            setClients((current) =>
+                current.filter((item) => item._id !== client._id)
+            );
+            showToast(
+                response.data.message,
+                "success",
+                archived ? "Client archived" : "Client restored"
+            );
+        } catch (error) {
+            showToast(
+                error.response?.data?.message || "Could not update this client.",
+                "error",
+                "Update failed"
+            );
+        } finally {
+            setUpdatingClientId(null);
+        }
+    };
 
     const getClientStatusStyle = (status) => {
         switch (status) {
+            case "archived":
+                return "bg-gray-200 text-gray-600";
             case "new":
                 return "bg-blue-100 text-blue-700";
 
@@ -120,6 +165,7 @@ export default function Clients() {
                             <option value="new">New</option>
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
+                            <option value="archived">Archived</option>
                         </select>
 
                     </div>
@@ -186,13 +232,28 @@ export default function Clients() {
 
                                         <span
                                             className={`rounded-full px-3 py-1 text-sm font-medium ${getClientStatusStyle(
-                                                client.status
+                                                client.archivedAt ? "archived" : client.status
                                             )}`}
                                         >
-                                            {client.status}
+                                            {client.archivedAt ? "archived" : client.status}
                                         </span>
 
-                                        <span className="text-xl text-gray-400">
+                                        <button
+                                            type="button"
+                                            onClick={(event) =>
+                                                handleArchiveToggle(event, client)
+                                            }
+                                            disabled={updatingClientId === client._id}
+                                            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+                                        >
+                                            {updatingClientId === client._id
+                                                ? "Saving..."
+                                                : client.archivedAt
+                                                    ? "Restore"
+                                                    : "Archive"}
+                                        </button>
+
+                                        <span aria-hidden="true" className="text-xl text-gray-400">
                                             →
                                         </span>
 

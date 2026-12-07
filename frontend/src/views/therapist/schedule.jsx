@@ -1,7 +1,8 @@
 import api from "../../api/axiosInstance";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useFieldArray, useForm } from "react-hook-form";
 import Navbar from "../../components/navbar";
+import { useToast } from "../../context/toastContext";
 
 
 const days = [
@@ -13,6 +14,15 @@ const days = [
   "saturday",
   "sunday",
 ];
+
+const withoutScheduleMetadata = (schedule) => {
+  const cleanSchedule = { ...schedule };
+  delete cleanSchedule._id;
+  delete cleanSchedule.__v;
+  delete cleanSchedule.therapistId;
+  delete cleanSchedule.message;
+  return cleanSchedule;
+};
 
 const defaultSchedule = {
   timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -97,16 +107,108 @@ const defaultSchedule = {
   blockedDates: [],
 };
 
+function WeeklyAvailabilityDay({ control, day, index, register, watch }) {
+  const { fields, append, remove } = useFieldArray({
+    control,
+    name: `weeklySchedule.${index}.slots`
+  });
+  const enabled = watch(`weeklySchedule.${index}.isWorking`);
+  const dayLabel = day.charAt(0).toUpperCase() + day.slice(1);
+
+  return (
+    <article className="rounded-lg border border-zinc-200 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex items-center gap-3 text-sm font-medium text-zinc-800">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-black"
+            {...register(`weeklySchedule.${index}.isWorking`)}
+          />
+          {dayLabel}
+        </label>
+        <span className={`text-xs ${enabled ? "text-green-700" : "text-zinc-500"}`}>
+          {enabled ? "Available" : "Day off"}
+        </span>
+      </div>
+
+      <input
+        type="hidden"
+        value={day}
+        {...register(`weeklySchedule.${index}.day`)}
+      />
+
+      {enabled && (
+        <div className="mt-4 space-y-3">
+          {fields.length === 0 && (
+            <p className="text-sm text-zinc-500">
+              No times set for this day yet.
+            </p>
+          )}
+          {fields.map((field, slotIndex) => (
+            <div
+              key={field.id}
+              className="flex flex-wrap items-end gap-3 rounded-md bg-zinc-50 p-3"
+            >
+              <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600">
+                From
+                <input
+                  type="time"
+                  disabled={!enabled}
+                  className="rounded-md border border-zinc-300 bg-white px-2.5 py-2 text-sm text-zinc-900 focus:border-black focus:outline-none disabled:bg-zinc-100"
+                  {...register(
+                    `weeklySchedule.${index}.slots.${slotIndex}.startTime`
+                  )}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600">
+                Until
+                <input
+                  type="time"
+                  disabled={!enabled}
+                  className="rounded-md border border-zinc-300 bg-white px-2.5 py-2 text-sm text-zinc-900 focus:border-black focus:outline-none disabled:bg-zinc-100"
+                  {...register(
+                    `weeklySchedule.${index}.slots.${slotIndex}.endTime`
+                  )}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => remove(slotIndex)}
+                className="rounded-md px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+                aria-label={`Remove ${dayLabel} time range ${slotIndex + 1}`}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() =>
+              append({ startTime: "09:00", endTime: "17:00" })
+            }
+            className="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-white"
+          >
+            Add time range
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}
+
 export default function Schedule() {
   const [loading, setLoading] = useState(true);
   const [leaveDate, setLeaveDate] = useState("");
+  const [hasSaved, setHasSaved] = useState(false);
+  const { showToast } = useToast();
   const {
     register,
+    control,
     handleSubmit,
     reset,
     watch,
     setValue,
-    formState: { isSubmitting },
+    formState: { isSubmitting, isDirty },
   } = useForm({
     defaultValues: defaultSchedule,
   });
@@ -124,13 +226,14 @@ export default function Schedule() {
         const data = response.data;
 
         // Strip metadata properties that shouldn't be in form state
-        const { _id, __v, therapistId, message, ...cleanData } = data;
+        const cleanData = withoutScheduleMetadata(data);
 
         // Ensure day is populated for every schedule row
         if (cleanData.weeklySchedule && Array.isArray(cleanData.weeklySchedule)) {
           cleanData.weeklySchedule = cleanData.weeklySchedule.map((item, index) => ({
             ...item,
             day: days[index] || item.day,
+            slots: Array.isArray(item.slots) ? item.slots : [],
           }));
         }
 
@@ -138,15 +241,22 @@ export default function Schedule() {
 
         // Put database data into the form
         reset(cleanData);
+        setHasSaved(true);
       } catch (error) {
-        console.error("Error loading schedule:", error);
+        if (error.response?.status !== 404) {
+          showToast(
+            error.response?.data?.message || "Could not load your schedule.",
+            "error",
+            "Schedule unavailable"
+          );
+        }
       } finally {
         setLoading(false);
       }
     };
 
     loadSchedule();
-  }, [reset]);
+  }, [reset, showToast]);
 
   const onSubmit = async (data) => {
     try {
@@ -165,7 +275,7 @@ export default function Schedule() {
       const savedSchedule = response.data.schedule || response.data;
 
       // Clean metadata before resetting form state
-      const { _id, __v, therapistId, message, ...cleanSchedule } = savedSchedule;
+      const cleanSchedule = withoutScheduleMetadata(savedSchedule);
 
       if (cleanSchedule.weeklySchedule) {
         cleanSchedule.weeklySchedule = cleanSchedule.weeklySchedule.map((item, index) => ({
@@ -178,19 +288,21 @@ export default function Schedule() {
 
       // Update form with clean object
       reset(cleanSchedule);
-
-      alert("Schedule saved successfully");
+      setHasSaved(true);
+      showToast("Your availability changes are now saved.", "success", "Schedule saved");
     } catch (error) {
       console.error("Error saving schedule:", error);
-      alert("Failed to save schedule");
+      showToast(
+        error.response?.data?.message || "Your schedule changes could not be saved.",
+        "error",
+        "Save failed"
+      );
     }
   };
 
   if (loading) {
     return <p className="p-4 text-sm text-zinc-500">Loading schedule...</p>;
   }
-  const currentBlockedDates = watch("blockedDates") || [];
-
   return (
     <>
       <Navbar />
@@ -200,74 +312,33 @@ export default function Schedule() {
         </h1>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
-{/*weeklyschedule*/}
-
           <section className="space-y-4">
-            <h2 className="text-base font-medium text-zinc-900 border-b border-zinc-100 pb-2">
-              Weekly Schedule
-            </h2>
+  <div>
+    <h2 className="text-base font-medium text-zinc-900">
+      Set your weekly timings
+    </h2>
+    <p className="mt-1 text-sm text-zinc-500">
+      Choose the days you work, then add one or more time ranges.
+    </p>
+  </div>
 
-            <div className="space-y-1">
-              {days.map((day, index) => {
-                const enabled = watch(`weeklySchedule[${index}].isWorking`);
+  <div className="space-y-3">
+    {days.map((day, index) => (
+      <WeeklyAvailabilityDay
+        key={day}
+        control={control}
+        day={day}
+        index={index}
+        register={register}
+        watch={watch}
+      />
+    ))}
+  </div>
+</section>
 
-                return (
-                  <div
-                    key={index}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 py-3 sm:py-2 border-b border-zinc-100 last:border-0"
-                  >
-                    {/* HIDDEN INPUT FOR DAY PROPERTY */}
-                    <input
-                      type="hidden"
-                      value={day}
-                      {...register(`weeklySchedule[${index}].day`)}
-                    />
-
-                    <label className="flex items-center gap-2 text-sm font-medium text-zinc-700 min-w-[120px] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 rounded border-zinc-300 accent-black focus:ring-black"
-                        {...register(`weeklySchedule[${index}].isWorking`)}
-                      />
-
-                      {day.charAt(0).toUpperCase() + day.slice(1)}
-                    </label>
-
-                    <div className="flex items-center gap-2 pl-6 sm:pl-0">
-                      <input
-                        type="time"
-                        disabled={!enabled}
-                        className="w-full sm:w-auto rounded-md border border-zinc-300 px-2.5 py-1.5 text-sm focus:border-black focus:outline-none focus:ring-1 focus:ring-black disabled:bg-zinc-100 disabled:text-zinc-400 disabled:cursor-not-allowed"
-                        {...register(
-                          `weeklySchedule[${index}].slots[0].startTime`
-                        )}
-                      />
-
-                      <span className="text-sm text-zinc-400 font-normal">
-                        to
-                      </span>
-
-                      <input
-                        type="time"
-                        disabled={!enabled}
-                        className="w-full sm:w-auto rounded-md border border-zinc-300 px-2.5 py-1.5 text-sm focus:border-black focus:outline-none focus:ring-1 focus:ring-black disabled:bg-zinc-100 disabled:text-zinc-400 disabled:cursor-not-allowed"
-                        {...register(
-                          `weeklySchedule[${index}].slots[0].endTime`
-                        )}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* APPOINTMENT SETTINGS */}
-         
-
-          <section className="space-y-4">
-            <h2 className="text-base font-medium text-zinc-900 border-b border-zinc-100 pb-2">
-              Appointment Settings
+<section className="space-y-4">
+  <h2 className="text-base font-medium text-zinc-900 border-b border-zinc-100 pb-2">
+    Session preferences
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -438,10 +509,11 @@ export default function Schedule() {
                             }
                           );
                         }}
-                        className="text-zinc-400 hover:text-red-500"
+                        className="flex h-6 w-6 items-center justify-center rounded text-lg leading-none text-zinc-400 hover:bg-red-50 hover:text-red-600"
                         aria-label={`Remove ${date}`}
+                        title={`Remove ${date}`}
                       >
-                        
+                        ×
                       </button>
                     </div>
                   ))}
@@ -454,7 +526,19 @@ export default function Schedule() {
 
 
 
-          <div className="pt-4 border-t border-zinc-100">
+          <div className="flex flex-col gap-3 border-t border-zinc-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p
+              className={`text-sm ${
+                isDirty ? "text-amber-700" : "text-green-700"
+              }`}
+              role="status"
+            >
+              {isDirty
+                ? "You have unsaved changes."
+                : hasSaved
+                  ? "All schedule changes are saved."
+                  : "Set your schedule and save to publish your availability."}
+            </p>
             <button
               type="submit"
               disabled={isSubmitting}

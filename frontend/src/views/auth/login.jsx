@@ -2,7 +2,7 @@ import logo from "../../assets/react.svg"
 import PassVisible from '../../components/passVisible'
 import { useState } from 'react';
 import { useContext } from 'react';
-import { AuthContext } from '../../context/authContext';
+import { AuthContext } from '../../context/authContext.js';
 import { useNavigate, Link } from 'react-router-dom';
 import api from "../../api/axiosInstance";
 import { useToast } from "../../context/toastContext";
@@ -35,7 +35,8 @@ export default function Login() {
         } catch (error) {
              showToast(error.response?.data?.message ||
         "Something went wrong.",
-        "error")
+        "error",
+        "Sign in failed")
         }
        
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../api/axiosInstance";
 import { useToast } from "../context/toastContext";
@@ -39,6 +39,31 @@ export default function BookingConfirmation() {
 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
+    const [pendingAppointment, setPendingAppointment] = useState(null);
+    const [sessionFee, setSessionFee] = useState(null);
+    const [sessionFeeError, setSessionFeeError] = useState("");
+
+    useEffect(() => {
+        let isMounted = true;
+        api.get("/session-price")
+            .then((response) => {
+                if (isMounted) {
+                    setSessionFee(response.data);
+                    setSessionFeeError("");
+                }
+            })
+            .catch(() => {
+                if (isMounted) {
+                    setSessionFeeError(
+                        "Could not load the session fee. Please refresh before booking."
+                    );
+                }
+            });
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
 
     if (!state?.slug || !state?.slot) {
         return (
@@ -145,43 +170,65 @@ export default function BookingConfirmation() {
             }
         }
     };
-    const handlePayment = async (appointmentId) => {
+    const handlePayment = async (appointment) => {
         try {
-            // 1. Ask backend to create Razorpay order
             const response = await api.post("/create-order", {
-                appointmentId
+                appointmentId: appointment._id
             });
 
             const {
                 orderId,
                 amount,
                 currency
-            } = response.data;  
+            } = response.data;
 
-            // 2. Razorpay checkout configuration
             const options = {
                 key: import.meta.env.VITE_RAZORPAY_KEY_ID,
-
                 amount: amount * 100,
-                currency: currency,
-
+                currency,
                 name: "Unfazed",
                 description: "Therapy Session",
-
                 order_id: orderId,
+                prefill: {
+                    name: appointment.bookedBy.name,
+                    email: appointment.bookedBy.email,
+                    contact: appointment.bookedBy.phone
+                },
 
                 handler: async function (paymentResponse) {
                     try {
-                        const response = await api.post("verify-payment", {
+                        const verification = await api.post("/verify-payment", {
                             razorpay_order_id: paymentResponse.razorpay_order_id,
                             razorpay_payment_id: paymentResponse.razorpay_payment_id,
                             razorpay_signature: paymentResponse.razorpay_signature
                         });
 
-                        console.log(response.data);
+                        setPendingAppointment(null);
+                        navigate(
+                            `/booking/complete/${verification.data.invoiceDownloadToken}`,
+                            {
+                                state: {
+                                    invoiceNumber: verification.data.invoiceNumber,
+                                    email: clientData.email
+                                }
+                            }
+                        );
 
                     } catch (error) {
-                        console.error("Payment verification failed:", error);
+                        const message =
+                            error.response?.data?.message ||
+                            "Payment was received, but confirmation failed. Please contact support.";
+                        setError(message);
+                        showToast(message, "error");
+                    }
+                },
+
+                modal: {
+                    ondismiss: () => {
+                        const message =
+                            "Payment was cancelled. Your details are saved; retry payment to confirm the booking.";
+                        setError(message);
+                        showToast(message, "error");
                     }
                 },
 
@@ -190,13 +237,23 @@ export default function BookingConfirmation() {
                 }
             };
 
-            // 3. Open Razorpay
             const razorpay = new window.Razorpay(options);
+            razorpay.on("payment.failed", (paymentResponse) => {
+                const message =
+                    paymentResponse.error?.description ||
+                    "Payment failed. Please try again.";
+                setError(message);
+                showToast(message, "error");
+            });
 
             razorpay.open();
 
         } catch (error) {
-            console.error("Payment error:", error);
+            const message =
+                error.response?.data?.message ||
+                "Could not start payment. Please try again.";
+            setError(message);
+            showToast(message, "error");
         }
     };
     const handleFinalBooking = async (e) => {
@@ -206,18 +263,22 @@ export default function BookingConfirmation() {
             setLoading(true);
             setError("");
 
-            const response = await api.post("/appointments/book", {
-                slug,
-                startTime,
-                endTime,
-                bookingFor,
-                clientData,
-                bookerData
-            });
+            let appointment = pendingAppointment;
 
-            showToast(response.data.message);
+            if (!appointment) {
+                const response = await api.post("/appointments/book", {
+                    slug,
+                    startTime,
+                    endTime,
+                    bookingFor,
+                    clientData,
+                    bookerData
+                });
+                appointment = response.data.appointment;
+                setPendingAppointment(appointment);
+            }
 
-            handlePayment(response.data.appointment._id);
+            await handlePayment(appointment);
 
         } catch (err) {
 
@@ -281,10 +342,50 @@ export default function BookingConfirmation() {
                     </div>
                 </div>
 
+                <section className="mb-8 rounded-lg border border-gray-200 p-5">
+                    <h2 className="font-medium">Payment steps</h2>
+                    <ol className="mt-3 list-inside list-decimal space-y-2 text-sm text-gray-600">
+                        <li>Enter the client and contact details below.</li>
+                        <li>Pay the one-time session fee securely through Razorpay.</li>
+                        <li>After payment is confirmed, the booking is confirmed and the invoice is available to download.</li>
+                    </ol>
+                    {sessionFee ? (
+                        <p className="mt-4 border-t border-gray-200 pt-4 text-sm font-medium text-gray-900">
+                            One-time session fee:{" "}
+                            {new Intl.NumberFormat("en-IN", {
+                                style: "currency",
+                                currency: sessionFee.currency,
+                                maximumFractionDigits: 0
+                            }).format(sessionFee.amount)}
+                        </p>
+                    ) : (
+                        <p
+                            className={`mt-4 text-sm ${
+                                sessionFeeError ? "text-red-700" : "text-gray-500"
+                            }`}
+                            role={sessionFeeError ? "alert" : undefined}
+                        >
+                            {sessionFeeError || "Loading the session fee..."}
+                        </p>
+                    )}
+                    <p className="mt-2 text-xs text-gray-500">
+                        This is a one-time client payment; therapist practice plans are separate.
+                    </p>
+                </section>
+
                 <form
                     onSubmit={handleFinalBooking}
                     className="space-y-5"
                 >
+                    {pendingAppointment && (
+                        <p className="rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                            Your booking details are saved. Complete payment to confirm the appointment.
+                        </p>
+                    )}
+                    <fieldset
+                        disabled={Boolean(pendingAppointment)}
+                        className="space-y-5"
+                    >
                     <div className="space-y-3">
                         <label className="block text-sm font-medium">
                             Who is this appointment for?
@@ -626,7 +727,7 @@ export default function BookingConfirmation() {
                         </label>
 
                     </div>
-
+                    </fieldset>
 
                     {error && (
                         <div className="rounded-md bg-gray-100 px-4 py-3 text-sm text-gray-700">
@@ -637,12 +738,16 @@ export default function BookingConfirmation() {
 
                     <button
                         type="submit"
-                        disabled={loading}
+                        disabled={loading || !sessionFee}
                         className="w-full rounded-md bg-black px-4 py-3 font-medium text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:bg-gray-300"
                     >
                         {loading
                             ? "Processing..."
-                            : "Confirm Appointment"}
+                            : !sessionFee
+                                ? "Loading payment details..."
+                            : pendingAppointment
+                                ? "Retry Payment"
+                                : "Continue to Payment"}
                     </button>
 
                 </form>

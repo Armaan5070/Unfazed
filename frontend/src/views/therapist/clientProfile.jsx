@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import api from "../../api/axiosInstance"
 import { useToast } from "../../context/toastContext";
 import Navbar from "../../components/navbar"
+import ChatThread from "../../components/chatThread";
 export default function ClientProfile() {
     const { clientId } = useParams();
     const [clientData, setClientData] = useState(null);
@@ -10,6 +11,9 @@ export default function ClientProfile() {
     const [error, setError] = useState("");
     const [clientStatus, setClientStatus] = useState("");
     const [selectedAppointment, setSelectedAppointment] = useState(null);
+    const [downloadingInvoiceId, setDownloadingInvoiceId] = useState(null);
+    const [cancellingAppointmentId, setCancellingAppointmentId] = useState(null);
+    const [linkingAccount, setLinkingAccount] = useState(false);
     const [sessionData, setSessionData] = useState({
         notes: "",
         progress: "",
@@ -33,7 +37,7 @@ export default function ClientProfile() {
             }
         }
         fetchClientProfile();
-    }, [clientId])
+    }, [clientId, showToast])
 
     const handleStatusChange = async (e) => {
         const value = e.target.value;
@@ -48,7 +52,7 @@ export default function ClientProfile() {
 
             setClientStatus(data.status);
 
-            showToast("Status Updated Successfully");
+            showToast("The client status has been updated.", "success", "Status saved");
 
         } catch (error) {
 
@@ -57,6 +61,96 @@ export default function ClientProfile() {
                 "Something went wrong.",
                 "error"
             );
+        }
+    };
+
+    const handleInvoiceDownload = async (invoice) => {
+        try {
+            setDownloadingInvoiceId(invoice._id);
+
+            const response = await api.get(
+                `/therapist/invoices/${invoice._id}/download`,
+                { responseType: "blob" }
+            );
+
+            const downloadUrl = window.URL.createObjectURL(
+                new Blob([response.data], { type: "application/pdf" })
+            );
+            const link = document.createElement("a");
+            link.href = downloadUrl;
+            link.download = `${invoice.invoiceNumber}.pdf`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(downloadUrl);
+        } catch (error) {
+            showToast(
+                error.response?.data?.message ||
+                "Could not download invoice.",
+                "error"
+            );
+        } finally {
+            setDownloadingInvoiceId(null);
+        }
+    };
+
+    const handleCancelAppointment = async (appointment) => {
+        if (
+            !window.confirm(
+                "Cancel this unpaid booking? It will stay in the history and its time will become available again."
+            )
+        ) {
+            return;
+        }
+
+        try {
+            setCancellingAppointmentId(appointment._id);
+            const response = await api.patch(
+                `/therapist/appointments/${appointment._id}/cancel`
+            );
+            setClientData((current) => ({
+                ...current,
+                allAppointments: current.allAppointments.map((item) =>
+                    item._id === appointment._id
+                        ? { ...item, status: "cancelled" }
+                        : item
+                )
+            }));
+            showToast(response.data.message, "success", "Booking cancelled");
+        } catch (error) {
+            showToast(
+                error.response?.data?.message || "Could not cancel this booking.",
+                "error",
+                "Cancellation failed"
+            );
+        } finally {
+            setCancellingAppointmentId(null);
+        }
+    };
+
+    const handleLinkAccount = async () => {
+        try {
+            setLinkingAccount(true);
+            const response = await api.patch(
+                `/therapist/clients/${clientId}/link-account`
+            );
+            setClientData((current) => ({
+                ...current,
+                client: {
+                    ...current.client,
+                    accountId: response.data.accountId,
+                    accountLinkConfirmed: true
+                }
+            }));
+            showToast(response.data.message, "success", "Account linked");
+        } catch (error) {
+            showToast(
+                error.response?.data?.message || "Could not link this account.",
+                "error",
+                "Account not linked"
+            );
+        } finally {
+            setLinkingAccount(false);
         }
     };
 
@@ -74,7 +168,7 @@ export default function ClientProfile() {
         e.preventDefault();
 
         try {
-            const response = await api.post(
+            await api.post(
                 "/therapist/sessions/create-session",
                 {
                     clientId,
@@ -83,7 +177,11 @@ export default function ClientProfile() {
                 }
             );
 
-            showToast(response.data.message);
+            showToast(
+                "The session notes have been added to the client record.",
+                "success",
+                "Session saved"
+            );
 
             // Refresh the profile so sessions are fetched again
             const profileResponse = await api.get(
@@ -161,7 +259,7 @@ export default function ClientProfile() {
             </div>
         );
     }
-    const { client, intake, allAppointments, lastSession, sessions } = clientData;
+    const { client, intake, allAppointments, lastSession, sessions, invoices = [] } = clientData;
     const hasSession = (appointmentId) => {
         return sessions.some(
             (session) =>
@@ -273,6 +371,29 @@ export default function ClientProfile() {
 
                         </div>
 
+                    </div>
+
+                    <div className="mb-6 flex flex-col gap-3 rounded-xl bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <h2 className="font-semibold text-gray-900">
+                                Client account access
+                            </h2>
+                            <p className="mt-1 text-sm text-gray-600">
+                                {client.accountLinkConfirmed
+                                    ? "This client's account is linked and can access this therapy history."
+                                    : "Link an account with this exact email to let the client access this therapy history."}
+                            </p>
+                        </div>
+                        {!client.accountLinkConfirmed && (
+                            <button
+                                type="button"
+                                onClick={handleLinkAccount}
+                                disabled={linkingAccount}
+                                className="rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
+                            >
+                                {linkingAccount ? "Linking..." : "Link account"}
+                            </button>
+                        )}
                     </div>
 
 
@@ -494,7 +615,13 @@ export default function ClientProfile() {
 
                             <div className="space-y-3">
 
-                                {allAppointments.map((appointment) => (
+                                {allAppointments.map((appointment) => {
+                                    const invoice = invoices.find(
+                                        (item) =>
+                                            item.appointmentId === appointment._id
+                                    );
+
+                                    return (
 
                                     <div
                                         key={appointment._id}
@@ -521,6 +648,48 @@ export default function ClientProfile() {
 
 
                                         <div className="flex items-center gap-3">
+
+                                            {appointment.status === "pending" && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleCancelAppointment(
+                                                            appointment
+                                                        )
+                                                    }
+                                                    disabled={
+                                                        cancellingAppointmentId ===
+                                                        appointment._id
+                                                    }
+                                                    className="rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                                                >
+                                                    {cancellingAppointmentId ===
+                                                    appointment._id
+                                                        ? "Cancelling..."
+                                                        : "Cancel Booking"}
+                                                </button>
+                                            )}
+
+                                            {invoice && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleInvoiceDownload(
+                                                            invoice
+                                                        )
+                                                    }
+                                                    disabled={
+                                                        downloadingInvoiceId ===
+                                                        invoice._id
+                                                    }
+                                                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+                                                >
+                                                    {downloadingInvoiceId ===
+                                                    invoice._id
+                                                        ? "Downloading..."
+                                                        : "Download Invoice"}
+                                                </button>
+                                            )}
 
                                             {(appointment.status === "completed" || appointment.status === "pending") &&
                                                 !hasSession(appointment._id) && (
@@ -550,8 +719,8 @@ export default function ClientProfile() {
                                         </div>
 
                                     </div>
-
-                                ))}
+                                    );
+                                })}
 
                             </div>
 
@@ -765,6 +934,14 @@ export default function ClientProfile() {
 
                         )}
 
+                    </div>
+
+                    <div className="mb-10">
+                        <ChatThread
+                            clientRecordId={clientId}
+                            peerName={client.name}
+                            side="therapist"
+                        />
                     </div>
 
                 </div>

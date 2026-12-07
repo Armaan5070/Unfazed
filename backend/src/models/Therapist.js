@@ -42,6 +42,27 @@ const therapistSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+
+    profileImageUrl: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    profileImageData: {
+      type: Buffer,
+      select: false,
+    },
+
+    profileImageContentType: {
+      type: String,
+      select: false,
+    },
+
+    onlineStatus: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

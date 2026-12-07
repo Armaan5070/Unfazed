@@ -1,7 +1,7 @@
 import api from "../../api/axiosInstance";
 import ClientNavbar from "../../components/clientNavbar";
 import { useNavigate, useParams } from "react-router-dom";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function ClientPortal() {
     const { slug } = useParams();
@@ -10,6 +10,12 @@ export default function ClientPortal() {
     const [physio, setPhysio] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [photoError, setPhotoError] = useState(false);
+
+    const profileImage = physio?.profileImageUrl ||
+        (physio?.hasProfileImage
+            ? api.getUri({ url: `client/${encodeURIComponent(slug)}/avatar` })
+            : "");
 
     useEffect(() => {
         const fetchProfile = async () => {
@@ -19,6 +25,7 @@ export default function ClientPortal() {
                 const response = await api.get(`client/${slug}`);
 
                 setPhysio(response.data.data);
+                setPhotoError(false);
             } catch (error) {
                 console.error(error);
 
@@ -70,11 +77,18 @@ export default function ClientPortal() {
 
                                 {/* Image */}
                                 <div className="h-32 w-32 flex-shrink-0 overflow-hidden rounded-full border border-gray-200">
-                                    <img
-                                        src="https://media.istockphoto.com/id/2171382633/vector/user-profile-icon-anonymous-person-symbol-blank-avatar-graphic-vector-illustration.jpg?s=612x612&w=0&k=20&c=ZwOF6NfOR0zhYC44xOX06ryIPAUhDvAajrPsaZ6v1-w="
-                                        alt={physio.name}
-                                        className="h-full w-full object-cover"
-                                    />
+                                    {profileImage && !photoError ? (
+                                        <img
+                                            src={profileImage}
+                                            alt={`${physio.name} profile`}
+                                            onError={() => setPhotoError(true)}
+                                            className="h-full w-full object-cover"
+                                        />
+                                    ) : (
+                                        <div className="flex h-full w-full items-center justify-center bg-gray-200 text-3xl font-semibold text-gray-600">
+                                            {physio.name?.charAt(0)?.toUpperCase() || "T"}
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* Details */}
@@ -83,6 +97,16 @@ export default function ClientPortal() {
                                     <h1 className="text-2xl font-semibold text-gray-900">
                                         {physio.name}
                                     </h1>
+                                    <span className={`mt-2 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${
+                                        physio.onlineStatus
+                                            ? "bg-green-50 text-green-700"
+                                            : "bg-gray-100 text-gray-600"
+                                    }`}>
+                                        <span className={`h-2 w-2 rounded-full ${
+                                            physio.onlineStatus ? "bg-green-500" : "bg-gray-400"
+                                        }`} />
+                                        {physio.onlineStatus ? "Online" : "Offline"}
+                                    </span>
 
                                     <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
                                         {physio.languages?.map(
@@ -105,7 +129,7 @@ export default function ClientPortal() {
                                 type="button"
                                 onClick={() =>
                                     navigate(
-                                        `/${slug}/book`
+                                        `/${slug}/booking`
                                     )
                                 }
                                 className="rounded-md bg-black px-6 py-3 text-sm font-medium text-white hover:bg-gray-800"

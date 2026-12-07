@@ -62,7 +62,7 @@ export const login = async (req, res) => {
 
         const existingUser = await Therapist.findOne({
             email: email
-        })
+        }).select("+profileImageData")
 
         if (!existingUser) {
             return res.status(401).json({
@@ -74,7 +74,7 @@ export const login = async (req, res) => {
         if (!matchPassword) return res.status(401).json({ message: "Bad Credentials" });
 
         const token = jwt.sign(
-            { userId: existingUser._id },
+            { userId: existingUser._id, role: "therapist" },
             process.env.JWT_SECRET_KEY,
             {
                 expiresIn: '7h'
@@ -82,6 +82,11 @@ export const login = async (req, res) => {
         )
         const existingUserData = existingUser.toObject();
         delete existingUserData.password_hash
+        existingUserData.hasProfileImage = Boolean(
+            existingUserData.profileImageData?.length
+        );
+        delete existingUserData.profileImageData;
+        delete existingUserData.profileImageContentType;
         return res.status(200).json({
             message: "Logged In Successfully",
             token: token,

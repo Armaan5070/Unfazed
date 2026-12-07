@@ -11,7 +11,8 @@ const invoiceSchema = new mongoose.Schema(
         paymentId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Payment",
-            required: true
+            required: true,
+            unique: true
         },
 
         appointmentId: {
@@ -60,6 +61,12 @@ const invoiceSchema = new mongoose.Schema(
         transactionId: {
             type: String,
             required: true
+        },
+
+        downloadToken: {
+            type: String,
+            unique: true,
+            sparse: true
         },
 
         status: {

@@ -13,6 +13,10 @@ export const authMiddleware = async (req,res,next)=>{
         }
         const decodedUser = jwt.verify(token,process.env.JWT_SECRET_KEY)
 
+        if (decodedUser.role === "client") {
+            return res.status(403).json({ message: "Therapist access required." });
+        }
+
         req.user = decodedUser;
 
         next();

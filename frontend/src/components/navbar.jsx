@@ -1,5 +1,5 @@
 import { useContext } from "react"
-import { AuthContext } from "../context/authContext"
+import { AuthContext } from "../context/authContext.js"
 import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 
@@ -15,7 +15,9 @@ export default function Navbar(){
         <nav className="px-8 py-5">
             <div className="flex items-center justify-between">
                 {/* Logo */}
-                <div className="logo">UNFAZED</div>
+                <Link to="/" className="logo font-semibold text-gray-900">
+                    UNFAZED
+                </Link>
 
                 {/* Desktop Menu */}
                 <div className="hidden md:block options">
@@ -23,20 +25,28 @@ export default function Navbar(){
                         <li><Link to="/therapist/dashboard">Dashboard</Link></li>
                         <li> <Link to="/therapist/clients">Clients</Link></li>
                         <li><Link to="/therapist/schedule">Schedule</Link></li>
-                        <li>Notes</li>
-                        <li>Analytics</li>
+                        <li><Link to="/therapist/notes">Notes</Link></li>
+                        <li><Link to="/therapist/analytics">Analytics</Link></li>
+                        <li><Link to="/therapist/plans">Plans</Link></li>
+                        <li><Link to="/therapist/profile">Profile</Link></li>
                     </ul>
                 </div>
 
                 {/* Desktop Profile */}
-                <div className="hidden md:block profile">
+                <div className="hidden md:flex md:items-center md:gap-5 profile">
+                    <Link
+                        to="/client/login"
+                        className="text-sm font-medium text-gray-700 hover:text-black"
+                    >
+                        Client sign in
+                    </Link>
                     {userData ? (
                         <div className="flex items-center gap-5">
                             <div>{userData.name}</div>
                             <button onClick={handleLogout}>Logout</button>
                         </div>
                     ) : (
-                        <Link to="/login">Login</Link>
+                        <Link to="/login">Therapist sign in</Link>
                     )}
                 </div>
 
@@ -84,6 +94,24 @@ export default function Navbar(){
                             </Link>
                         </li>
 
+                        <li>
+                            <Link to="/therapist/plans" onClick={() => setMenuOpen(false)}>
+                                Plans
+                            </Link>
+                        </li>
+
+                        <li>
+                            <Link to="/therapist/profile" onClick={() => setMenuOpen(false)}>
+                                Profile
+                            </Link>
+                        </li>
+
+                        <li>
+                            <Link to="/client/login" onClick={() => setMenuOpen(false)}>
+                                Client sign in
+                            </Link>
+                        </li>
+
                         <li className="pt-2 border-t">
                             {userData ? (
                                 <div className="flex flex-col gap-3">
@@ -103,7 +131,7 @@ export default function Navbar(){
                                     to="/login"
                                     onClick={() => setMenuOpen(false)}
                                 >
-                                    Login
+                                    Therapist sign in
                                 </Link>
                             )}
                         </li>

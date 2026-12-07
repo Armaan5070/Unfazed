@@ -1,7 +1,6 @@
-import { createContext, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import api from "../api/axiosInstance";
-
-export const AuthContext = createContext();
+import { AuthContext } from "./authContext.js";
 
 export const AuthProvider = ({ children }) => {
   
@@ -51,7 +50,15 @@ export const AuthProvider = ({ children }) => {
   const login = (token, userData) => {
     localStorage.setItem("token", token);
     setCurrentUser({ isLoggedIn: true });
-    setUserData(userData)
+    setUserData({
+      ...userData,
+      languages: Array.isArray(userData.languages)
+        ? userData.languages.join(", ")
+        : userData.languages || "",
+      specializations: Array.isArray(userData.specializations)
+        ? userData.specializations.join(", ")
+        : userData.specializations || ""
+    })
   };
 
   const logout = () => {

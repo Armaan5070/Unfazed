@@ -52,7 +52,11 @@ export default function Register() {
             showToast(res.data.message);
             navigate("/login");
         } catch (err) {
-           showToast(err.response.data.message||"Something Went Wrong!")
+           showToast(
+                err.response?.data?.message || "Could not create your account.",
+                "error",
+                "Registration failed"
+            );
         }
 
     }
